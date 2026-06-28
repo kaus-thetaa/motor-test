@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Static Fire GSE — Ground Station</title>
+<style>
+  /* ── Reset & base ──────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:         #0D0D0F;
+    --surface:    #141418;
+    --surface2:   #1C1C22;
+    --border:     #2A2A32;
+    --text:       #E8E8F0;
+    --dim:        #6B6B80;
+    --amber:      #E8A040;
+    --amber-dim:  #7A4F10;
+    --blue:       #4FC3F7;
+    --green:      #66BB6A;
+    --red:        #EF5350;
+    --red-b:      #FF1744;
+    --warn:       #FFA726;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  /* ── Layout ────────────────────────────────────────────────────── */
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* ── Header ────────────────────────────────────────────────────── */
+  #header {
+    height: 52px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  #wordmark {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--text);
+  }
+  #wordmark span { color: var(--dim); font-weight: 300; font-size: 11px; }
+
+  .spacer { flex: 1; }
+
+  #session-lbl { color: var(--dim); font-size: 11px; letter-spacing: 1px; }
+
+  #link-indicator {
+    display: flex; align-items: center; gap: 6px;
+    font-family: monospace; font-size: 11px; color: var(--dim);
+  }
+  #link-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    transition: background 0.3s;
+  }
+
+  #safe-header-btn {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 4px;
+    border: 1.5px solid #3A1010;
+    background: #1A0808;
+    color: #553030;
+    font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    cursor: not-allowed;
+    transition: all 0.2s;
+  }
+  #safe-header-btn.active {
+    border-color: var(--red);
+    background: #3A0A0A;
+    color: var(--red-b);
+    cursor: pointer;
+  }
+  #safe-header-btn.active:hover { background: #5A1010; border-color: var(--red-b); }
+
+  /* ── State banner ───────────────────────────────────────────────── */
+  #state-banner {
+    height: 0; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; letter-spacing: 2px;
+    transition: height 0.2s;
+  }
+  #state-banner.visible { height: 28px; }
+
+  /* ── Main content ───────────────────────────────────────────────── */
+  #content {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Left panel ─────────────────────────────────────────────────── */
+  #left-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 6px 0 12px;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .plot-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    flex: 1;
+    padding: 8px 8px 4px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .plot-label {
+    font-size: 10px; color: var(--dim); letter-spacing: 1.5px; font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  .plot-live-val {
+    position: absolute;
+    top: 8px; right: 10px;
+    font-family: 'Consolas', monospace;
+    font-size: 18px; font-weight: 700;
+    transition: color 0.2s;
+  }
+
+  canvas.plot-canvas {
+    width: 100%; flex: 1;
+    display: block;
+  }
+
+  /* flame strip */
+  #flame-strip {
+    height: 80px;
+    display: flex; align-items: flex-end; justify-content: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+  #flame-canvas { width: 100%; height: 100%; display: block; }
+
+  /* ── Right sidebar ───────────────────────────────────────────────── */
+  #right-panel {
+    width: 300px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 12px 0 6px;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  .sidebar-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+
+  .card-title {
+    font-size: 10px; color: var(--dim);
+    letter-spacing: 1.5px; font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  /* burn progress */
+  .bp-track {
+    height: 10px; background: var(--border); border-radius: 5px;
+    overflow: hidden; margin: 4px 0;
+  }
+  .bp-fill {
+    height: 100%; width: 0%;
+    background: var(--blue); border-radius: 5px;
+    transition: width 0.2s, background 0.3s;
+  }
+  .bp-labels {
+    display: flex; justify-content: space-between;
+    font-family: monospace; font-size: 10px; color: var(--dim);
+    margin-bottom: 2px;
+  }
+  .bp-pct {
+    text-align: center; font-family: monospace; font-size: 11px; color: var(--text);
+    margin-top: 2px;
+  }
+
+  /* gauges */
+  .gauges-row { display: flex; gap: 8px; justify-content: space-around; padding: 4px 0; }
+  canvas.gauge-canvas { width: 120px; height: 120px; }
+
+  /* link health table */
+  .lh-table { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; }
+  .lh-k { color: var(--dim); font-size: 11px; }
+  .lh-v { color: var(--text); font-family: monospace; font-size: 12px; }
+
+  /* ── Sequence bar ────────────────────────────────────────────────── */
+  #seq-bar {
+    height: 76px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  #state-readout {
+    font-size: 13px; font-weight: 600; letter-spacing: 2px; color: var(--dim);
+    white-space: nowrap;
+  }
+
+  .seq-sep {
+    width: 1px; height: 40px;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+
+  /* SAFE bar button */
+  #safe-bar-btn {
+    width: 100px; height: 52px; flex-shrink: 0;
+    border-radius: 4px;
+    border: 1px solid #3A1010;
+    background: #1A0808;
+    color: #553030;
+    font-size: 13px; font-weight: 700; letter-spacing: 2px;
+    cursor: not-allowed;
+    transition: all 0.2s;
+  }
+  #safe-bar-btn.active {
+    border: 2px solid var(--red);
+    background: #3A0A0A;
+    color: var(--red-b);
+    cursor: pointer;
+  }
+  #safe-bar-btn.active:hover { background: #5A1010; border-color: var(--red-b); }
+
+  /* ARM button */
+  #arm-btn {
+    width: 120px; height: 52px; flex-shrink: 0;
+    border-radius: 4px;
+    border: 1.5px solid var(--amber-dim);
+    background: var(--surface2);
+    color: var(--amber-dim);
+    font-size: 13px; font-weight: 600; letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  #arm-btn:hover { background: #201800; border-color: var(--amber); color: var(--amber); }
+  #arm-btn.armed {
+    border: 2px solid var(--amber);
+    background: #3A2800;
+    color: var(--amber);
+    font-weight: 700;
+  }
+  #arm-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .arrow-label {
+    color: var(--dim); font-size: 18px; flex-shrink: 0;
+  }
+
+  /* LAUNCH hold button */
+  #launch-btn {
+    width: 200px; height: 52px; flex-shrink: 0;
+    border-radius: 4px;
+    border: 1.5px solid var(--border);
+    background: var(--surface2);
+    color: var(--dim);
+    font-size: 13px; font-weight: 700; letter-spacing: 2px;
+    cursor: not-allowed;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, color 0.2s;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #launch-btn.enabled {
+    border-color: var(--blue);
+    color: var(--blue);
+    cursor: pointer;
+    background: #080D14;
+  }
+  #launch-btn .hold-fill {
+    position: absolute; left: 0; top: 0; height: 100%; width: 0%;
+    background: rgba(79,195,247,0.15);
+    transition: none;
+    pointer-events: none;
+  }
+  #launch-btn .btn-label {
+    position: relative; z-index: 1;
+    display: flex; align-items: center; justify-content: center;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* Reset button */
+  #reset-btn {
+    width: 180px; height: 52px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 12px; font-weight: 600; letter-spacing: 1px;
+    cursor: pointer;
+    display: none;
+  }
+  #reset-btn:hover { background: #222230; border-color: var(--green); color: var(--green); }
+
+  /* ── Confirm overlay ─────────────────────────────────────────────── */
+  #overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  #overlay.visible { display: flex; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--amber);
+    border-radius: 8px;
+    padding: 28px 32px;
+    max-width: 380px;
+    text-align: center;
+  }
+  .modal h2 { color: var(--amber); font-size: 18px; letter-spacing: 3px; margin-bottom: 16px; }
+  .modal p { color: var(--text); font-size: 13px; line-height: 1.7; margin-bottom: 20px; }
+  .modal-btns { display: flex; gap: 12px; justify-content: center; }
+
+  .btn-cancel {
+    padding: 10px 24px; border-radius: 4px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--dim); cursor: pointer; font-size: 12px;
+  }
+  .btn-confirm {
+    padding: 10px 24px; border-radius: 4px;
+    border: 2px solid var(--amber); background: #3A2800;
+    color: var(--amber); cursor: pointer; font-size: 12px;
+    font-weight: 700; letter-spacing: 1px;
+  }
+  .btn-confirm:hover { background: #4A3400; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <div id="wordmark">GROUND STATION <span>STATIC FIRE GSE</span></div>
+    <div class="spacer"></div>
+    <div id="session-lbl">SESSION: LIVE</div>
+    <div id="link-indicator">
+      <div id="link-dot"></div>
+      <span id="link-text">LINK  — dBm  0.0s</span>
+    </div>
+    <button id="safe-header-btn" onclick="doSafe()">■ SAFE / ABORT</button>
+  </div>
+
+  <!-- STATE BANNER -->
+  <div id="state-banner"></div>
+
+  <!-- MAIN CONTENT -->
+  <div id="content">
+    <div id="left-panel">
+      <!-- Chamber Pressure plot -->
+      <div class="plot-card" id="plot-pressure-card">
+        <div class="plot-label">CHAMBER PRESSURE <span style="color:var(--dim);font-size:9px;">psi</span></div>
+        <div class="plot-live-val" id="val-pressure" style="color:#E8A040">— psi</div>
+        <canvas class="plot-canvas" id="canvas-pressure"></canvas>
+      </div>
+      <!-- Thrust plot -->
+      <div class="plot-card" id="plot-thrust-card">
+        <div class="plot-label">THRUST <span style="color:var(--dim);font-size:9px;">N</span></div>
+        <div class="plot-live-val" id="val-thrust" style="color:#4FC3F7">— N</div>
+        <canvas class="plot-canvas" id="canvas-thrust"></canvas>
+      </div>
+      <!-- Flame strip -->
+      <div id="flame-strip">
+        <canvas id="flame-canvas"></canvas>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDEBAR -->
+    <div id="right-panel">
+      <!-- Burn progress -->
+      <div class="sidebar-card">
+        <div class="card-title">BURN PROGRESS</div>
+        <div class="bp-labels">
+          <span id="bp-elapsed">0.00s</span>
+          <span id="bp-expected">/ 20.0s</span>
+        </div>
+        <div class="bp-track"><div class="bp-fill" id="bp-fill"></div></div>
+        <div class="bp-pct" id="bp-pct">0%</div>
+      </div>
+
+      <!-- Analog gauges -->
+      <div class="sidebar-card">
+        <div class="card-title">LIVE GAUGES</div>
+        <div class="gauges-row">
+          <canvas class="gauge-canvas" id="gauge-pressure"></canvas>
+          <canvas class="gauge-canvas" id="gauge-thrust"></canvas>
+        </div>
+      </div>
+
+      <!-- Casing temp plot (compact) -->
+      <div class="sidebar-card" style="padding-bottom:4px;">
+        <div class="card-title">CASING TEMP &nbsp;<span id="val-temp" style="color:#EF5350;font-family:monospace;font-size:11px;">— °C</span></div>
+        <canvas id="canvas-temp" style="width:100%;height:80px;display:block;"></canvas>
+      </div>
+
+      <!-- Link health -->
+      <div class="sidebar-card">
+        <div class="card-title">LINK HEALTH</div>
+        <div class="lh-table">
+          <span class="lh-k">RSSI</span>    <span class="lh-v" id="lh-rssi">—</span>
+          <span class="lh-k">SNR</span>     <span class="lh-v" id="lh-snr">—</span>
+          <span class="lh-k">LOSS</span>    <span class="lh-v" id="lh-loss">—</span>
+          <span class="lh-k">LAST PKT</span><span class="lh-v" id="lh-age">—</span>
+          <span class="lh-k">PACKETS</span> <span class="lh-v" id="lh-pkts">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEQUENCE BAR -->
+  <div id="seq-bar">
+    <div id="state-readout">● SAFE / DISARMED</div>
+    <div class="spacer"></div>
+    <button id="safe-bar-btn" onclick="doSafe()">SAFE</button>
+    <div class="seq-sep"></div>
+    <button id="arm-btn" onclick="onArmClick()">ARM</button>
+    <div class="arrow-label">→</div>
+    <div id="launch-btn">
+      <div class="hold-fill" id="hold-fill"></div>
+      <div class="btn-label" id="launch-label">LAUNCH</div>
+    </div>
+    <button id="reset-btn" onclick="doReset()">RESET FOR NEXT TEST</button>
+  </div>
+</div>
+
+<!-- CONFIRM MODAL -->
+<div id="overlay">
+  <div class="modal">
+    <h2>ARM SYSTEM?</h2>
+    <p>This will enable the LAUNCH control.<br><br>
+    Verify the area is clear before proceeding.<br>
+    Press SAFE or ESC at any time to disarm.</p>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="cancelArm()">CANCEL</button>
+      <button class="btn-confirm" onclick="confirmArm()">CONFIRM ARM</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ───────────────────────────────────────────────────────────────────
+const STATE = { DISARMED: 0, ARMED: 1, BURN: 2, COMPLETE: 3 };
+let state = STATE.DISARMED;
+
+const BURN_DURATION = 20.0;  // seconds
+const WINDOW_S = 30.0;       // plot X window
+const MAX_SAMPLES = 4000;
+
+let burnStartTime = null;
+let fireTime = null;
+let totalPackets = 0;
+let lastPacketTime = Date.now();
+let sessionStart = Date.now();
+
+// Data buffers: {ts, value}[]
+const buffers = {
+  pressure: [], thrust: [], temp: []
+};
+
+// ── Simulation ──────────────────────────────────────────────────────────────
+const SIM_DT = 10; // ms
+let simSeq = 0;
+let simPhase = 'idle';
+let simTBurn = 0;
+
+function getPhase() {
+  if (!fireTime) return ['idle', 0];
+  const elapsed = (Date.now() - fireTime) / 1000;
+  if (elapsed < 0.5) return ['ignition', elapsed];
+  const tb = elapsed - 0.5;
+  if (tb < BURN_DURATION) return ['burn', tb];
+  const tt = tb - BURN_DURATION;
+  if (tt < 8.0) return ['tailoff', tt];
+  return ['post', 0];
+}
+
+function thrustProfile(phase, t) {
+  const pk = 1.0;
+  if (phase === 'idle') return 0;
+  if (phase === 'ignition') return pk * (t / 0.5) * 0.3;
+  if (phase === 'burn') {
+    const frac = t / BURN_DURATION;
+    // progressive grain regression — ramp up, plateau, ramp down
+    const v = Math.exp(-((frac - 0.4) ** 2) / 0.18) * 0.9 + 0.1;
+    return pk * Math.min(v, 1.0);
+  }
+  if (phase === 'tailoff') return pk * 0.15 * Math.exp(-t * 0.8);
+  return 0;
+}
+
+function randn() {
+  // Box-Muller
+  const u = Math.random(), v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function simTick() {
+  if (Math.random() < 0.03) return; // ~3% packet loss
+
+  simSeq++;
+  totalPackets++;
+  lastPacketTime = Date.now();
+  const now = Date.now();
+  const [phase, tb] = getPhase();
+
+  const thrustFrac = thrustProfile(phase, tb);
+  const maxThrust = 3000 * 0.85;
+  const maxPressure = 1500 * 0.80;
+
+  const thrust = maxThrust * thrustFrac + randn() * 5;
+  const pressure = maxPressure * thrustFrac + randn() * 3;
+
+  let temp = 25;
+  if (phase === 'burn' || phase === 'tailoff' || phase === 'post') {
+    const frac = Math.min(1.0, tb / BURN_DURATION);
+    const coolFrac = phase === 'burn' ? 1.0 : Math.max(0, 1 - tb / 30);
+    temp = 25 + 210 * frac * coolFrac + randn() * 1;
+  }
+
+  const ts = now / 1000;
+  push(buffers.pressure, { ts, value: pressure });
+  push(buffers.thrust,   { ts, value: thrust });
+  push(buffers.temp,     { ts, value: temp });
+
+  // Auto-complete
+  if (state === STATE.BURN && fireTime) {
+    const elapsed = (Date.now() - fireTime) / 1000 - 0.5;
+    if (elapsed > BURN_DURATION + 2.5) {
+      transitionTo(STATE.COMPLETE);
+    }
+  }
+}
+
+function push(buf, sample) {
+  buf.push(sample);
+  if (buf.length > MAX_SAMPLES) buf.splice(0, buf.length - MAX_SAMPLES);
+}
+
+setInterval(simTick, SIM_DT);
+
+// ── State machine ───────────────────────────────────────────────────────────
+function transitionTo(newState) {
+  state = newState;
+  applyStateUI();
+}
+
+function onArmClick() {
+  if (state === STATE.ARMED) { doSafe(); return; }
+  if (state !== STATE.DISARMED) return;
+  document.getElementById('overlay').classList.add('visible');
+}
+function cancelArm() { document.getElementById('overlay').classList.remove('visible'); }
+function confirmArm() {
+  document.getElementById('overlay').classList.remove('visible');
+  transitionTo(STATE.ARMED);
+}
+function doSafe() {
+  if (state === STATE.DISARMED) return;
+  fireTime = null;
+  burnStartTime = null;
+  transitionTo(STATE.DISARMED);
+}
+function doReset() {
+  burnStartTime = null;
+  fireTime = null;
+  buffers.pressure.length = 0;
+  buffers.thrust.length = 0;
+  buffers.temp.length = 0;
+  transitionTo(STATE.DISARMED);
+}
+
+// ── Hold-to-launch ──────────────────────────────────────────────────────────
+const HOLD_MS = 1500;
+let holdStart = null;
+let holdRAF = null;
+const launchBtn = document.getElementById('launch-btn');
+const holdFill  = document.getElementById('hold-fill');
+const launchLbl = document.getElementById('launch-label');
+
+function holdStep() {
+  if (!holdStart) return;
+  const pct = Math.min(1.0, (Date.now() - holdStart) / HOLD_MS);
+  holdFill.style.width = (pct * 100) + '%';
+  launchLbl.textContent = pct < 0.05 ? 'LAUNCH' : `HOLD  ${Math.round(pct * 100)}%`;
+  if (pct >= 1.0) {
+    cancelHold();
+    fireLaunch();
+  } else {
+    holdRAF = requestAnimationFrame(holdStep);
+  }
+}
+function cancelHold() {
+  holdStart = null;
+  if (holdRAF) { cancelAnimationFrame(holdRAF); holdRAF = null; }
+  holdFill.style.width = '0%';
+  launchLbl.textContent = 'LAUNCH';
+}
+function fireLaunch() {
+  if (state !== STATE.ARMED) return;
+  fireTime = Date.now();
+  burnStartTime = Date.now();
+  transitionTo(STATE.BURN);
+}
+
+launchBtn.addEventListener('mousedown', e => {
+  if (state !== STATE.ARMED) return;
+  holdStart = Date.now();
+  holdRAF = requestAnimationFrame(holdStep);
+});
+launchBtn.addEventListener('mouseup', cancelHold);
+launchBtn.addEventListener('mouseleave', cancelHold);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') doSafe();
+});
+
+// ── Apply state to UI ───────────────────────────────────────────────────────
+function applyStateUI() {
+  const safeH   = document.getElementById('safe-header-btn');
+  const safeB   = document.getElementById('safe-bar-btn');
+  const armBtn  = document.getElementById('arm-btn');
+  const resetBtn= document.getElementById('reset-btn');
+  const banner  = document.getElementById('state-banner');
+  const readout = document.getElementById('state-readout');
+
+  // Reset all
+  safeH.className = ''; safeB.className = '';
+  armBtn.disabled = false;
+  armBtn.className = '';
+  launchBtn.className = '';
+  resetBtn.style.display = 'none';
+  banner.className = '';
+  banner.textContent = '';
+  document.body.style.background = 'var(--bg)';
+
+  if (state === STATE.DISARMED) {
+    readout.textContent = '● SAFE / DISARMED';
+    readout.style.color = 'var(--dim)';
+
+  } else if (state === STATE.ARMED) {
+    safeH.className = 'active';
+    safeB.className = 'active';
+    armBtn.className = 'armed';
+    launchBtn.className = 'enabled';
+    readout.textContent = '⬡ ARMED — LAUNCH ENABLED';
+    readout.style.color = 'var(--amber)';
+    banner.className = 'visible blink';
+    banner.style.cssText = `background:rgba(232,160,64,0.08);border-bottom:1px solid var(--amber);color:var(--amber);`;
+    banner.textContent = '⚠  SYSTEM ARMED — LAUNCH ENABLED  ⚠';
+    document.body.style.background = '#141208';
+
+  } else if (state === STATE.BURN) {
+    safeH.className = 'active';
+    safeB.className = 'active';
+    armBtn.disabled = true;
+    readout.textContent = '🔥 BURN IN PROGRESS';
+    readout.style.color = 'var(--blue)';
+    banner.className = 'visible';
+    banner.style.cssText = `background:rgba(79,195,247,0.08);border-bottom:1px solid var(--blue);color:var(--blue);`;
+    banner.textContent = '🔥  MOTOR BURN IN PROGRESS  🔥';
+    document.body.style.background = '#080D14';
+
+  } else if (state === STATE.COMPLETE) {
+    armBtn.disabled = true;
+    resetBtn.style.display = 'block';
+    readout.textContent = '✓ BURN COMPLETE — SAFE';
+    readout.style.color = 'var(--green)';
+    banner.className = 'visible';
+    banner.style.cssText = `background:rgba(102,187,106,0.08);border-bottom:1px solid var(--green);color:var(--green);`;
+    banner.textContent = '✓  BURN COMPLETE — SYSTEM SAFE  ✓';
+  }
+}
+
+// ── Plot canvases ───────────────────────────────────────────────────────────
+const plotConfigs = [
+  { buf: 'pressure', canvasId: 'canvas-pressure', color: '#E8A040', max: 1500, warn: 1200, crit: 1400, valId: 'val-pressure', unit: 'psi' },
+  { buf: 'thrust',   canvasId: 'canvas-thrust',   color: '#4FC3F7', max: 3000, warn: null, crit: null,  valId: 'val-thrust', unit: 'N' },
+  { buf: 'temp',     canvasId: 'canvas-temp',      color: '#EF5350', max: 400,  warn: 300,  crit: 370,   valId: 'val-temp', unit: '°C' },
+];
+
+function resizeCanvas(c) {
+  const parent = c.parentElement;
+  c.width  = parent.offsetWidth  || c.offsetWidth;
+  c.height = c.offsetHeight;
+}
+
+function drawPlot(cfg) {
+  const c = document.getElementById(cfg.canvasId);
+  if (!c) return;
+  resizeCanvas(c);
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // background
+  ctx.fillStyle = '#141418';
+  ctx.fillRect(0, 0, W, H);
+
+  const buf = buffers[cfg.buf];
+  if (!buf.length) return;
+
+  const now = Date.now() / 1000;
+  const tMin = now - WINDOW_S;
+  const data = buf.filter(s => s.ts >= tMin);
+  if (data.length < 2) return;
+
+  const yMax = cfg.max;
+  const yMin = 0;
+  const pad = { l: 8, r: 8, t: 8, b: 8 };
+  const pw = W - pad.l - pad.r;
+  const ph = H - pad.t - pad.b;
+
+  const tx = t => pad.l + ((t - tMin) / WINDOW_S) * pw;
+  const ty = v => pad.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(42,42,50,0.8)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + (ph / 4) * i;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+  }
+  for (let i = 0; i <= 4; i++) {
+    const x = pad.l + (pw / 4) * i;
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph); ctx.stroke();
+  }
+
+  // Warning lines
+  if (cfg.warn) {
+    ctx.strokeStyle = '#FFA726'; ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    const yw = ty(cfg.warn);
+    ctx.beginPath(); ctx.moveTo(pad.l, yw); ctx.lineTo(pad.l + pw, yw); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (cfg.crit) {
+    ctx.strokeStyle = '#EF5350'; ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    const yc = ty(cfg.crit);
+    ctx.beginPath(); ctx.moveTo(pad.l, yc); ctx.lineTo(pad.l + pw, yc); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Data line
+  ctx.strokeStyle = cfg.color;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  data.forEach((s, i) => {
+    const x = tx(s.ts), y = ty(Math.max(yMin, Math.min(yMax, s.value)));
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Live value
+  const last = data[data.length - 1].value;
+  let valColor = cfg.color;
+  if (cfg.crit && last >= cfg.crit) valColor = '#EF5350';
+  else if (cfg.warn && last >= cfg.warn) valColor = '#FFA726';
+
+  const el = document.getElementById(cfg.valId);
+  if (el) { el.textContent = `${last.toFixed(1)} ${cfg.unit}`; el.style.color = valColor; }
+}
+
+// ── Analog Gauge (Canvas) ───────────────────────────────────────────────────
+function drawGauge(canvasId, value, min, max, warn, crit, color, label, unit) {
+  const c = document.getElementById(canvasId);
+  if (!c) return;
+  c.width = c.offsetWidth || 120;
+  c.height = c.offsetHeight || 120;
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  const cx = W / 2, cy = H / 2;
+  const r = Math.min(W, H) / 2 - 8;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Background circle
+  ctx.fillStyle = '#141418';
+  ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, Math.PI * 2); ctx.fill();
+
+  const startAngle = (225 * Math.PI) / 180;
+  const sweep = (270 * Math.PI) / 180;
+  const frac = Math.max(0, Math.min(1, (value - min) / (max - min)));
+
+  // Track
+  ctx.strokeStyle = '#2A2A32'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, r, startAngle, startAngle - sweep, true); ctx.stroke();
+
+  // Value arc
+  let arcColor = color;
+  if (crit && value >= crit) arcColor = '#EF5350';
+  else if (warn && value >= warn) arcColor = '#FFA726';
+
+  ctx.strokeStyle = arcColor; ctx.lineWidth = 5;
+  const endAngle = startAngle - frac * sweep;
+  ctx.beginPath(); ctx.arc(cx, cy, r, startAngle, endAngle, true); ctx.stroke();
+
+  // Needle
+  const needleAngle = startAngle - frac * sweep;
+  const nx = cx + r * 0.62 * Math.cos(needleAngle);
+  const ny = cy + r * 0.62 * Math.sin(needleAngle);
+  ctx.strokeStyle = arcColor; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+  ctx.fillStyle = arcColor;
+  ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+
+  // Value text
+  ctx.fillStyle = '#E8E8F0';
+  ctx.font = 'bold 11px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(value.toFixed(0), cx, cy + r * 0.38);
+  ctx.fillStyle = '#6B6B80';
+  ctx.font = '7px Inter, sans-serif';
+  ctx.fillText(unit, cx, cy + r * 0.38 + 13);
+  ctx.fillText(label.toUpperCase(), cx, cy + r + 4);
+}
+
+// ── Flame Widget ─────────────────────────────────────────────────────────────
+let flamePhase = 0;
+function drawFlame(intensity) {
+  const c = document.getElementById('flame-canvas');
+  if (!c) return;
+  c.width = c.offsetWidth;
+  c.height = c.offsetHeight;
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  if (intensity < 0.01) return;
+
+  flamePhase += 0.18 + Math.random() * 0.1;
+  const flicker  = Math.sin(flamePhase) * 4 * intensity;
+  const flicker2 = Math.sin(flamePhase * 1.7) * 3 * intensity;
+  const cx = W / 2;
+  const tipY = 4;
+  const bw = (50 * intensity + 10);
+  const fh = (H * 0.85 * intensity);
+
+  // Glow
+  const grad = ctx.createRadialGradient(cx + flicker, tipY + fh * 0.3, 0, cx + flicker, tipY + fh * 0.3, bw * 2);
+  grad.addColorStop(0, `rgba(232,140,30,${0.35 * intensity})`);
+  grad.addColorStop(1, 'rgba(232,100,20,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(cx + flicker, tipY + fh * 0.4, bw * 1.8, fh * 0.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Core flame
+  const fgrad = ctx.createLinearGradient(cx, tipY, cx, tipY + fh);
+  fgrad.addColorStop(0,    `rgba(255,240,180,${0.9 * intensity})`);
+  fgrad.addColorStop(0.35, `rgba(255,140,30,${0.8 * intensity})`);
+  fgrad.addColorStop(0.75, `rgba(200,60,10,${0.6 * intensity})`);
+  fgrad.addColorStop(1,    'rgba(100,20,0,0)');
+  ctx.fillStyle = fgrad;
+  ctx.beginPath();
+  ctx.moveTo(cx + flicker, tipY);
+  ctx.bezierCurveTo(cx + bw + flicker2, tipY + fh * 0.4, cx + bw / 2, tipY + fh * 0.7, cx + bw / 2, tipY + fh);
+  ctx.lineTo(cx - bw / 2, tipY + fh);
+  ctx.bezierCurveTo(cx - bw / 2, tipY + fh * 0.7, cx - bw - flicker2, tipY + fh * 0.4, cx + flicker, tipY);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// ── Link health ──────────────────────────────────────────────────────────────
+let pktsSeen = 0;
+let pktsExpected = 0;
+let rssiVal = -78;
+
+function updateLinkHealth() {
+  const age = (Date.now() - lastPacketTime) / 1000;
+  rssiVal += (Math.random() - 0.5) * 2;
+  rssiVal = Math.max(-95, Math.min(-60, rssiVal));
+  const snr = 7 + Math.random() * 5;
+  pktsExpected++;
+  const loss = pktsExpected > 0 ? Math.max(0, 1 - totalPackets / pktsExpected) * 100 : 0;
+
+  document.getElementById('lh-rssi').textContent = `${rssiVal.toFixed(0)} dBm`;
+  document.getElementById('lh-snr').textContent  = `${snr.toFixed(1)} dB`;
+  document.getElementById('lh-loss').textContent = `${loss.toFixed(1)}%`;
+  document.getElementById('lh-age').textContent  = `${age.toFixed(2)} s`;
+  document.getElementById('lh-pkts').textContent = `${totalPackets}`;
+
+  const dot = document.getElementById('link-dot');
+  const linkTxt = document.getElementById('link-text');
+  const statusColor = age < 1.5 ? '#66BB6A' : age < 4.0 ? '#FFA726' : '#EF5350';
+  dot.style.background = statusColor;
+  dot.style.boxShadow  = `0 0 6px ${statusColor}`;
+  linkTxt.textContent  = `LINK  ${rssiVal.toFixed(0)} dBm  ${age.toFixed(1)}s`;
+}
+
+// ── Burn progress ────────────────────────────────────────────────────────────
+function updateBurnProgress() {
+  let elapsed = 0, frac = 0;
+  if (state === STATE.BURN && burnStartTime) {
+    elapsed = (Date.now() - burnStartTime) / 1000;
+    frac = Math.min(1.0, elapsed / BURN_DURATION);
+  } else if (state === STATE.COMPLETE && burnStartTime) {
+    elapsed = (Date.now() - burnStartTime) / 1000;
+    frac = 1.0;
+  }
+  document.getElementById('bp-fill').style.width = (frac * 100) + '%';
+  document.getElementById('bp-fill').style.background = frac >= 1.0 ? 'var(--green)' : 'var(--blue)';
+  document.getElementById('bp-elapsed').textContent = elapsed.toFixed(2) + 's';
+  document.getElementById('bp-pct').textContent = Math.round(frac * 100) + '%';
+}
+
+// ── Main render loop ─────────────────────────────────────────────────────────
+let lastThrustVal = 0;
+let lastPressureVal = 0;
+
+function renderLoop() {
+  const tBuf = buffers.thrust;
+  const pBuf = buffers.pressure;
+  lastThrustVal   = tBuf.length ? tBuf[tBuf.length - 1].value : 0;
+  lastPressureVal = pBuf.length ? pBuf[pBuf.length - 1].value : 0;
+
+  plotConfigs.forEach(drawPlot);
+
+  drawGauge('gauge-pressure', lastPressureVal, 0, 1500, 1200, 1400, '#E8A040', 'Chamber Pressure', 'psi');
+  drawGauge('gauge-thrust',   lastThrustVal,   0, 3000, null, null,  '#4FC3F7', 'Thrust', 'N');
+
+  const thrustFrac = Math.max(0, Math.min(1, lastThrustVal / (3000 * 0.85)));
+  drawFlame(thrustFrac);
+
+  updateBurnProgress();
+  updateLinkHealth();
+
+  requestAnimationFrame(renderLoop);
+}
+
+// ── Start ────────────────────────────────────────────────────────────────────
+applyStateUI();
+renderLoop();
+</script>
+</body>
+</html>
