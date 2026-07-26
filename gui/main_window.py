@@ -471,6 +471,7 @@ class MainWindow(QMainWindow):
         if self._arm_btn.isChecked():
             if _ArmDialog(self).exec() == QDialog.DialogCode.Accepted:
                 self.sm.arm()
+                self.reader.send_command("ARM")   # → ESP32: start armed LED pulse
             else:
                 self._arm_btn.setChecked(False)
         else:
@@ -479,12 +480,14 @@ class MainWindow(QMainWindow):
     def _do_safe(self):
         if self._burn_timer:
             self._burn_timer.stop()
+        self.reader.send_command("SAFE")          # → ESP32: LED off, stop profile
         self.sm.safe()
 
     def _do_launch(self):
         if self.sm.state != State.ARMED:
             return
         self.sm.launch()
+        self.reader.send_command("FIRE")          # → ESP32: start burn profile + LED
         if isinstance(self.reader, SimulatedReader):
             self.reader.notify_fire()
         burn_s = self.cfg["meta"].get("expected_burn_duration_s", 20.0)
@@ -497,6 +500,7 @@ class MainWindow(QMainWindow):
 
     def _do_reset(self):
         self.sm.reset()
+        self.reader.send_command("RESET")         # → ESP32: clears seq, back to idle
         if isinstance(self.reader, SimulatedReader):
             self.reader.reset()
         self.session.close()

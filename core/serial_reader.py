@@ -29,6 +29,7 @@ class SerialReader:
         self._connected  = False
         self._rx         = 0
         self._bad        = 0
+        self._ser        = None   # live serial.Serial instance, set in _run
 
     def start(self):
         self._running = True
@@ -51,6 +52,14 @@ class SerialReader:
             pass
         return out
 
+    def send_command(self, cmd: str):
+        """Send a command string to the ESP32 (e.g. 'ARM', 'FIRE', 'SAFE', 'RESET')."""
+        if self._ser and self._ser.is_open:
+            try:
+                self._ser.write((cmd.strip() + "\n").encode("ascii"))
+            except Exception:
+                pass   # swallow write errors — connection loss is handled by _run
+
     def _run(self):
         import serial, serial.tools.list_ports
         while self._running:
@@ -61,6 +70,7 @@ class SerialReader:
             self._port_name = port
             try:
                 with serial.Serial(port, self._baud, timeout=2.0) as ser:
+                    self._ser = ser
                     self._connected = True
                     buf = ""
                     while self._running:
@@ -82,6 +92,7 @@ class SerialReader:
                                 self._bad += 1
             except Exception as e:
                 self._connected  = False
+                self._ser        = None
                 self._port_name  = f"ERR: {e}"
                 time.sleep(2.0)
 
@@ -156,6 +167,10 @@ class SimulatedReader:
 
     def notify_fire(self):
         self._fire_time = time.time()
+
+    def send_command(self, cmd: str):
+        """No-op in simulation — commands are handled internally by notify_fire/reset."""
+        pass
 
     def reset(self):
         self._fire_time = None
