@@ -1,134 +1,101 @@
-# Ground Station GSE — Static Fire Control
-### v0.1-SIM · PyQt6 Desktop App + GitHub Pages Live Demo
+# GSE — Static Fire Ground Station
 
-> ⚠️ **SIMULATION BUILD** — No hardware wired yet. All channel values, thresholds, and burn duration are **placeholders** — confirm with electronics and mechanical departments before any real static fire.
-
----
-
-## Live demo (GitHub Pages)
-
-After pushing to GitHub and enabling Pages (see below), the browser demo runs at:
-```
-https://<your-username>.github.io/<repo-name>/
-```
-The web version is a pixel-faithful replica of the desktop app — same state machine, same plots, same ARM → LAUNCH interlock — running entirely in the browser with no server needed.
+Dark-theme PyQt6 desktop app + live GitHub Pages browser demo.  
+Serial data in → live plots → CSV on disk → export with one click.
 
 ---
 
-## Desktop app — quick start
+## Run the desktop app
 
 ```bash
-cd thrustmit_gse
-
 python -m venv .venv
-
-# Windows:
-.venv\Scripts\activate
-# macOS / Linux:
-source .venv/bin/activate
+.venv\Scripts\activate        # Windows
+# source .venv/bin/activate   # macOS / Linux
 
 pip install -r requirements.txt
 python main.py
 ```
 
----
-
-## Safety interlock
-
-The control bar reads left to right:  **SAFE → ARM → LAUNCH**
-
-| Control | Location | Interaction |
-|---|---|---|
-| **SAFE / ABORT** | Header (always visible) + bottom bar | Single click or `Escape` key — no confirmation, speed matters |
-| **ARM** | Bottom bar | Click → confirmation modal appears. Enter key hits *Cancel* by default; must deliberately click **CONFIRM ARM** |
-| **LAUNCH** | Bottom bar | Press and **hold for 1.5 seconds**. A fill bar shows progress; releasing early cancels silently |
-
-One accidental click or keypress cannot trigger a launch at any point.
+Opens immediately in **SIM MODE** — no hardware needed.  
+Press **SWITCH TO LIVE** in the header once your microcontroller is connected.
 
 ---
 
-## What changed in this version
+## Simulate without hardware
 
-- **"THRUSTMIT" name removed** — header now reads "GROUND STATION · STATIC FIRE GSE"
-- **SAFE button added** prominently in both header and bottom bar (left of ARM, always visible when armed/burning)
-- **Bottom bar flow**: `SAFE` → `|` → `ARM` → `→` → `LAUNCH` — reads as a clear left-to-right sequence
-- **Simulation extended** — burn is now 20 s with 8 s tail-off; plot window shows last 30 s
-- **GitHub Pages** — `docs/index.html` is a full browser demo with Canvas plots, hold-to-launch, and live simulation
+The app defaults to `SimulatedReader` which generates a full 20-second burn profile (ignition → main burn → tail-off) with realistic noise. Just run `python main.py` and arm → launch.
 
 ---
 
-## Push to GitHub
+## Use with your microcontroller
+
+1. Flash `arduino/gse_fake_sensor.ino` on any Arduino / ESP32 board
+2. Set the port in `config/config.yaml` → `serial.port: "COM3"` (or leave `"AUTO"`)
+3. Click **SWITCH TO LIVE** in the app header
+
+Same packet format works with the RYLR998 when it arrives — just change the port.
+
+---
+
+## Export CSV
+
+Click **⬇ EXPORT CSV** in the header or sidebar at any time.  
+The file is also written live to `sessions/` — every 10 packets flushed to disk, so data survives a crash.
+
+CSV columns: `host_time, seq, timestamp_ms, pressure, thrust, temp, rssi, snr`
+
+---
+
+## GitHub Pages demo
+
+Push to GitHub, then enable Pages:  
+**Settings → Pages → Source: GitHub Actions**
+
+Live at: `https://<username>.github.io/<repo>/`
+
+The browser demo has the same simulation, plots, gauges, flame widget, ARM → LAUNCH interlock, and CSV export (downloads to your machine).
 
 ```bash
-# In the project root
 git init
 git add .
-git commit -m "feat: GSE ground station v0.1-SIM"
-git remote add origin https://github.com/<your-username>/<repo-name>.git
+git commit -m "feat: GSE v1"
+git remote add origin https://github.com/YOUR_USER/YOUR_REPO.git
 git push -u origin main
 ```
-
-### Enable GitHub Pages
-
-1. Go to your repo → **Settings → Pages**
-2. Source: **GitHub Actions** (the workflow in `.github/workflows/deploy.yml` handles the rest)
-3. Wait ~60 seconds → your site is live at `https://<your-username>.github.io/<repo-name>/`
-
-The workflow auto-deploys on every push to `main`.
 
 ---
 
 ## Project structure
 
 ```
-thrustmit_gse/
-├── main.py                        ← desktop entry point
-├── requirements.txt               ← PyQt6, pyqtgraph, numpy>=2.1, PyYAML
-├── README.md
-├── .gitignore
-├── .github/
-│   └── workflows/
-│       └── deploy.yml             ← GitHub Pages auto-deploy
-├── docs/
-│   └── index.html                 ← browser demo (GitHub Pages source)
+gse/
+├── main.py                      ← entry point
+├── requirements.txt
+├── arduino/
+│   └── gse_fake_sensor.ino      ← flash this for hardware-in-the-loop testing
 ├── config/
-│   └── channels.yaml              ← ALL channel config (thresholds, ranges, colors)
+│   └── config.yaml              ← port, channels, thresholds — edit here only
 ├── core/
 │   ├── config_loader.py
-│   ├── data_source.py             ← SimulatedSource (20 s burn profile)
-│   ├── state_machine.py           ← DISARMED / ARMED / BURN / COMPLETE
-│   └── session_logger.py
+│   ├── serial_reader.py         ← SerialReader (real) + SimulatedReader (fallback)
+│   ├── session.py               ← CSV writer + plot ring buffer
+│   └── state_machine.py         ← SAFE / ARMED / BURN / COMPLETE
 ├── gui/
-│   ├── main_window.py             ← layout, plots, SAFE+ARM+LAUNCH bar
-│   └── widgets.py
-└── sessions/                      ← auto-created; gitignored
+│   ├── main_window.py           ← full UI: plots, sidebar, control bar
+│   └── widgets.py               ← AnalogGauge, BurnProgress, FlameWidget
+├── docs/
+│   └── index.html               ← GitHub Pages browser demo
+└── sessions/                    ← CSV files written here (gitignored)
 ```
 
 ---
 
-## Placeholder values (update before real fire)
+## When real hardware arrives
 
-| Item | File | Action |
+| What | Where | Change |
 |---|---|---|
-| `expected_burn_duration_s` | `config/channels.yaml` | From grain design |
-| `range_max` for all channels | `config/channels.yaml` | From motor design + datasheets |
-| Warning/critical thresholds | `config/channels.yaml` | From safety review |
-| `motor_designation` | `config/channels.yaml` | Fill in motor code |
-| Serial port | `config/channels.yaml` → `serial.port` | `/dev/ttyUSB0` or `COM5` etc. |
-
----
-
-## Troubleshooting
-
-**`ModuleNotFoundError: No module named 'PyQt6'`** → activate your venv first.
-
-**Blank plots on startup** → wait 1–2 s for the simulated buffer to fill.
-
-**Flame not visible** → it only appears during BURN (intensity = 0 at idle, by design).
-
-**Numpy crash on Python 3.13** → run `pip install --upgrade numpy` (requires numpy ≥ 2.1).
-
----
-
-*Ground Systems Division — Avionics Team*  
-*Simulation build — not for use with live hardware until C++ ingest layer is integrated.*
+| Serial port | `config/config.yaml` → `serial.port` | e.g. `"COM5"` or `"/dev/ttyUSB0"` |
+| Sensor ranges | `config/config.yaml` → `channels[].range_max` | From datasheets |
+| Thresholds | `config/config.yaml` → `warning_threshold` / `critical_threshold` | From safety review |
+| Burn duration | `config/config.yaml` → `expected_burn_duration_s` | From grain design |
+| Packet fields | `config/config.yaml` → `packet.fields` | Must match firmware |

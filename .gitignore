@@ -1,26 +1,8 @@
-# Python
 __pycache__/
-*.py[cod]
-*.pyo
+*.pyc
 .venv/
 venv/
-env/
-*.egg-info/
-dist/
-build/
-
-# Sessions (local data — don't commit)
 sessions/
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
 .DS_Store
 Thumbs.db
-
-# Distribution
 *.zip

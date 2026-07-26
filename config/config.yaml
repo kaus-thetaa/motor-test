@@ -1,0 +1,53 @@
+# GSE Configuration
+# serial.port: "AUTO" scans for first microcontroller found
+#              "COM3" / "/dev/ttyUSB0" etc for explicit port
+#              Switch to RYLR998 port when hardware arrives - nothing else changes
+serial:
+  port: "AUTO"
+  baud: 115200
+
+# Packet: SEQ,TIMESTAMP_MS,PRESSURE,THRUST,TEMP,CHECKSUM
+packet:
+  fields: ["seq", "timestamp_ms", "pressure", "thrust", "temp"]
+  checksum: true
+
+session:
+  output_dir: "sessions"
+
+channels:
+  - id: pressure
+    label: "Chamber Pressure"
+    unit: "psi"
+    range_min: 0
+    range_max: 1500
+    warning_threshold: 1200
+    critical_threshold: 1400
+    plot_color: "#E8A040"
+    plot_priority: 1
+    autoscale: false
+
+  - id: thrust
+    label: "Thrust"
+    unit: "N"
+    range_min: 0
+    range_max: 3000
+    warning_threshold: null
+    critical_threshold: null
+    plot_color: "#4FC3F7"
+    plot_priority: 2
+    autoscale: false
+
+  - id: temp
+    label: "Casing Temp"
+    unit: "C"
+    range_min: 0
+    range_max: 400
+    warning_threshold: 300
+    critical_threshold: 370
+    plot_color: "#EF5350"
+    plot_priority: 3
+    autoscale: true
+
+meta:
+  expected_burn_duration_s: 20.0
+  motor_designation: "TEST"
