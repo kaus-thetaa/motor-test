@@ -29,6 +29,10 @@ html,body{height:100%;background:var(--bg);color:var(--tx);
   border:1px solid var(--bor);background:var(--sur2);
   color:var(--dim);font-size:11px;font-weight:600;letter-spacing:1px;cursor:pointer}
 #mode-btn:hover{background:#1A1A28;color:var(--tx)}
+#connect-btn{height:30px;padding:0 12px;border-radius:4px;
+  border:1px solid var(--grn);background:#0A1A0A;
+  color:var(--grn);font-size:11px;font-weight:700;letter-spacing:1px;cursor:pointer;display:none}
+#connect-btn:hover{background:#122212}
 #cdot{font-size:16px;color:var(--blu);transition:color .3s}
 #clbl{font-size:11px;letter-spacing:1px;color:var(--dim);transition:color .3s}
 #csv-st{font-size:11px;color:var(--dim)}
@@ -44,7 +48,7 @@ html,body{height:100%;background:var(--bg);color:var(--tx);
 
 /* Banner */
 #banner{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;
-  font-size:11px;font-weight:700;letter-spacing:2px;flex-shrink:0;transition:height .2s}
+  font-size:11px;font-weight:700;letter-spacing:2px;flex-shrink:0}
 #banner.show{height:26px}
 
 /* Content */
@@ -78,12 +82,34 @@ canvas.g{width:120px;height:120px;flex-shrink:0}
 .svrow{display:flex;align-items:baseline;gap:4px;margin-bottom:4px}
 .sv{font-family:'Consolas',monospace;font-size:18px;font-weight:700}
 .su{font-size:10px;color:var(--dim)}
-canvas.sp{width:100%;height:80px;display:block}
+canvas.sp2{width:100%;height:80px;display:block}
 .igrid{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin-bottom:6px}
 .ik{color:var(--dim);font-size:11px}.iv{font-family:monospace;font-size:11px;word-break:break-all}
 .exbtn{width:100%;padding:7px;border-radius:4px;border:1px solid var(--grn);
   background:#0A1A0A;color:var(--grn);font-size:11px;font-weight:700;cursor:pointer}
 .exbtn:hover{background:#122212}
+
+/* Serial Monitor */
+#mon-wrap{flex-shrink:0;border-top:1px solid var(--bor)}
+#mon-bar{height:32px;background:#0A0A0C;display:flex;align-items:center;
+  padding:0 12px;gap:8px;cursor:pointer;user-select:none}
+#mon-toggle{font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--dim);
+  background:none;border:none;cursor:pointer;flex:1;text-align:left;padding:0}
+#mon-toggle:hover{color:var(--tx)}
+.mon-btn{height:20px;padding:0 8px;border-radius:3px;border:1px solid var(--bor);
+  background:var(--sur2);color:var(--dim);font-size:10px;font-weight:600;cursor:pointer}
+.mon-btn:hover{border-color:var(--amb);color:var(--tx)}
+#mon-line-count{font-size:10px;color:var(--dim)}
+#mon-body{height:200px;background:#0A0A0C;overflow-y:auto;display:block}
+#mon-body.collapsed{height:0;overflow:hidden}
+#mon-inner{padding:4px 10px 8px;display:flex;flex-direction:column;gap:1px;min-height:100%}
+.mline{font-family:'Consolas',monospace;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all}
+.mts{color:#333344}
+.mrx{color:var(--blu)}
+.mtx{color:var(--amb)}
+.merr{color:var(--red);font-weight:700}
+.mok{color:var(--grn)}
+.minf{color:var(--dim)}
 
 /* Control bar */
 #cbar{height:74px;background:var(--sur);border-top:1px solid var(--bor);
@@ -140,20 +166,24 @@ canvas.sp{width:100%;height:80px;display:block}
 <body>
 <div id="app">
 
+<!-- HEADER -->
 <div id="hdr">
   <div id="wm">GROUND STATION <span>STATIC FIRE GSE</span></div>
   <div class="sp"></div>
-  <div class="badge" id="sim-badge">● SIM MODE</div>
+  <div class="badge" id="sim-badge">SIM MODE</div>
   <button id="mode-btn" onclick="toggleMode()">SWITCH TO LIVE</button>
+  <button id="connect-btn" onclick="connectSerial()">CONNECT SERIAL PORT</button>
   <div id="cdot">●</div><div id="clbl">SIMULATED</div>
   <div class="sp"></div>
   <div id="csv-st"></div>
-  <button id="exp-btn" onclick="exportCSV()">⬇  EXPORT CSV</button>
-  <button id="safe-hdr" onclick="doSafe()">■  SAFE</button>
+  <button id="exp-btn" onclick="exportCSV()">EXPORT CSV</button>
+  <button id="safe-hdr" onclick="doSafe()">SAFE</button>
 </div>
 
+<!-- BANNER -->
 <div id="banner"></div>
 
+<!-- CONTENT -->
 <div id="content">
   <div id="left">
     <div class="pcard">
@@ -182,7 +212,6 @@ canvas.sp{width:100%;height:80px;display:block}
       <div class="bptrack"><div class="bpfill" id="bpf"></div></div>
       <div class="bppct" id="bpp">0%</div>
     </div>
-
     <div class="card">
       <div class="ctitle">LIVE GAUGES</div>
       <div class="grow">
@@ -190,18 +219,16 @@ canvas.sp{width:100%;height:80px;display:block}
         <canvas class="g" id="gt"></canvas>
       </div>
     </div>
-
     <div class="card">
       <div class="ctitle">CASING TEMP</div>
       <div class="svrow">
         <span class="sv" id="vtemp" style="color:#EF5350">—</span>
-        <span class="su">°C</span>
+        <span class="su">C</span>
       </div>
-      <canvas class="sp" id="ctemp"></canvas>
+      <canvas class="sp2" id="ctemp"></canvas>
     </div>
-
     <div class="card">
-      <div class="ctitle">LINK  ·  SESSION</div>
+      <div class="ctitle">LINK  /  SESSION</div>
       <div class="igrid">
         <span class="ik">PORT</span>   <span class="iv" id="iport">SIMULATED</span>
         <span class="ik">STATUS</span> <span class="iv" id="istatus">—</span>
@@ -210,13 +237,28 @@ canvas.sp{width:100%;height:80px;display:block}
         <span class="ik">CSV FILE</span><span class="iv" id="ifile">session.csv</span>
         <span class="ik">ROWS</span>   <span class="iv" id="irows">0</span>
       </div>
-      <button class="exbtn" onclick="exportCSV()">⬇  EXPORT CSV</button>
+      <button class="exbtn" onclick="exportCSV()">EXPORT CSV</button>
     </div>
   </div>
 </div>
 
+<!-- SERIAL MONITOR -->
+<div id="mon-wrap">
+  <div id="mon-bar" onclick="toggleMon()">
+    <button id="mon-toggle">v  SERIAL MONITOR</button>
+    <span id="mon-line-count">0 lines</span>
+    <button class="mon-btn" onclick="event.stopPropagation();pauseMon();" id="pause-btn">PAUSE</button>
+    <button class="mon-btn" onclick="event.stopPropagation();clearMon()">CLEAR</button>
+    <button class="mon-btn" onclick="event.stopPropagation();copyMon()" style="color:var(--grn)">COPY</button>
+  </div>
+  <div id="mon-body">
+    <div id="mon-inner"></div>
+  </div>
+</div>
+
+<!-- CONTROL BAR -->
 <div id="cbar">
-  <div id="sread">●  SAFE / DISARMED</div>
+  <div id="sread">[ SAFE ]  DISARMED</div>
   <div class="sp"></div>
   <button id="sfbtn" onclick="doSafe()">SAFE</button>
   <div class="vl"></div>
@@ -230,10 +272,11 @@ canvas.sp{width:100%;height:80px;display:block}
 </div>
 </div>
 
+<!-- MODAL -->
 <div id="ov">
   <div class="modal">
     <h2>ARM SYSTEM?</h2>
-    <p>Enables the LAUNCH control.<br>Verify the area is clear.<br>ESC or SAFE to disarm at any time.</p>
+    <p>Enables the LAUNCH control.<br>Verify the area is clear.<br>SAFE or ESC to disarm at any time.</p>
     <div class="mbtns">
       <button class="bcnl" onclick="cancelArm()">CANCEL</button>
       <button class="bcnf" onclick="confirmArm()">CONFIRM ARM</button>
@@ -246,13 +289,143 @@ canvas.sp{width:100%;height:80px;display:block}
 // ── State ────────────────────────────────────────────────────────────────────
 const ST={SAFE:0,ARMED:1,BURN:2,COMPLETE:3};
 let state=ST.SAFE, simMode=true;
-const BDUR=20, WIN=30, MAXB=4000;
+const BDUR=20,WIN=30,MAXB=4000;
 let burnStart=null,fireTime=null,pkts=0,lastPkt=Date.now();
 const bufs={pressure:[],thrust:[],temp:[]};
 let csvRows=[];
 const fname=`session_${new Date().toISOString().slice(0,19).replace(/[T:]/g,'-')}.csv`;
 
-// ── Sim ───────────────────────────────────────────────────────────────────────
+// ── Web Serial ────────────────────────────────────────────────────────────────
+let serialPort=null, serialWriter=null, serialConnected=false;
+const webSerialAvailable = 'serial' in navigator;
+
+async function connectSerial(){
+  if(!webSerialAvailable){
+    monLog('err','Web Serial not supported — use Chrome or Edge');
+    showNotif('Use Chrome or Edge for serial support');
+    return;
+  }
+  try {
+    serialPort = await navigator.serial.requestPort();
+    await serialPort.open({baudRate:115200});
+    serialWriter = serialPort.writable.getWriter();
+    serialConnected = true;
+    simMode = false;
+
+    document.getElementById('sim-badge').textContent='LIVE';
+    document.getElementById('sim-badge').style.color='var(--grn)';
+    document.getElementById('sim-badge').style.borderColor='var(--grn)';
+    document.getElementById('mode-btn').textContent='SWITCH TO SIM';
+    document.getElementById('cdot').style.color='var(--grn)';
+    document.getElementById('clbl').textContent='CONNECTED';
+    document.getElementById('clbl').style.color='var(--grn)';
+    document.getElementById('iport').textContent='USB Serial';
+    document.getElementById('connect-btn').textContent='DISCONNECT';
+    monLog('ok','Serial port connected');
+    showNotif('Serial port connected');
+    readSerialLoop();
+  } catch(e) {
+    monLog('err',`Serial connect failed: ${e.message}`);
+  }
+}
+
+async function readSerialLoop(){
+  const reader = serialPort.readable.getReader();
+  const dec = new TextDecoder();
+  let buf='';
+  try {
+    while(serialConnected){
+      const {value,done}=await reader.read();
+      if(done) break;
+      buf+=dec.decode(value);
+      let nl;
+      while((nl=buf.indexOf('\n'))>=0){
+        const line=buf.slice(0,nl).trim();
+        buf=buf.slice(nl+1);
+        if(!line) continue;
+        monLog(line.startsWith('STATUS:')||line==='PONG'?'ok':
+               line.startsWith('ERR:')?'err':'rx', line);
+        // parse as packet
+        const pkt=parseLine(line);
+        if(pkt){
+          pkts++;lastPkt=Date.now();
+          const now=Date.now()/1000;
+          push(bufs.pressure,{ts:now,v:pkt.pressure});
+          push(bufs.thrust,  {ts:now,v:pkt.thrust});
+          push(bufs.temp,    {ts:now,v:pkt.temp});
+          csvRows.push([pkts,Math.round(now*1000),
+            pkt.pressure.toFixed(2),pkt.thrust.toFixed(2),pkt.temp.toFixed(2),'',''].join(','));
+        }
+      }
+    }
+  } catch(e){
+    monLog('err',`Serial read error: ${e.message}`);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function parseLine(line){
+  const p=line.split(',');
+  if(p.length<6) return null;
+  try{
+    // SEQ,TS,PRESSURE,THRUST,TEMP,CHECKSUM
+    const payload=p.slice(0,5).join(',');
+    const chkRecv=parseInt(p[5]);
+    let chkCalc=0;
+    for(const c of payload) chkCalc^=c.charCodeAt(0);
+    if(chkCalc!==chkRecv) return null;
+    return {
+      pressure:parseFloat(p[2]),
+      thrust:parseFloat(p[3]),
+      temp:parseFloat(p[4])
+    };
+  } catch{return null}
+}
+
+async function sendCmd(cmd){
+  monLog('tx', cmd);
+  if(serialConnected && serialWriter){
+    try{
+      await serialWriter.write(new TextEncoder().encode(cmd+'\n'));
+    } catch(e){
+      monLog('err',`Send failed: ${e.message}`);
+    }
+  }
+}
+
+// ── Mode toggle ───────────────────────────────────────────────────────────────
+function toggleMode(){
+  if(!simMode){
+    // going to sim
+    simMode=true; serialConnected=false;
+    document.getElementById('sim-badge').textContent='SIM MODE';
+    document.getElementById('sim-badge').style.color='var(--blu)';
+    document.getElementById('sim-badge').style.borderColor='var(--blu)';
+    document.getElementById('mode-btn').textContent='SWITCH TO LIVE';
+    document.getElementById('connect-btn').style.display='none';
+    document.getElementById('cdot').style.color='var(--blu)';
+    document.getElementById('clbl').textContent='SIMULATED';
+    document.getElementById('clbl').style.color='var(--dim)';
+    document.getElementById('iport').textContent='SIMULATED';
+    monLog('inf','Switched to SIMULATION mode');
+  } else {
+    // going to live
+    simMode=false;
+    if(webSerialAvailable){
+      document.getElementById('connect-btn').style.display='block';
+      monLog('inf','Live mode — click CONNECT SERIAL PORT to select your device');
+      showNotif('Click CONNECT SERIAL PORT in the header');
+    } else {
+      simMode=true;
+      monLog('err','Web Serial not available — use Chrome or Edge');
+      showNotif('Web Serial requires Chrome or Edge');
+    }
+    document.getElementById('mode-btn').textContent='SWITCH TO SIM';
+  }
+}
+
+// ── Simulation ────────────────────────────────────────────────────────────────
 let seq=0;
 function rn(){const u=Math.random()||1e-9,v=Math.random()||1e-9;return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
 function bell(ph,t){
@@ -266,15 +439,14 @@ function phase(){
   if(!fireTime)return['idle',0];
   const e=(Date.now()-fireTime)/1000;
   if(e<0.5)return['ignition',e];
-  const tb=e-0.5;
-  if(tb<BDUR)return['burn',tb];
-  const tt=tb-BDUR;
-  if(tt<8)return['tailoff',tt];
+  const tb=e-0.5;if(tb<BDUR)return['burn',tb];
+  const tt=tb-BDUR;if(tt<8)return['tailoff',tt];
   return['post',0];
 }
 function push(b,s){b.push(s);if(b.length>MAXB)b.splice(0,b.length-MAXB)}
+
 setInterval(()=>{
-  if(Math.random()<0.03)return;
+  if(!simMode||Math.random()<0.03)return;
   seq++;pkts++;lastPkt=Date.now();
   const now=Date.now()/1000;
   const[ph,tb]=phase();const bl=bell(ph,tb);
@@ -286,7 +458,7 @@ setInterval(()=>{
   csvRows.push([seq,Math.round(now*1000),pr.toFixed(2),th.toFixed(2),tmp.toFixed(2),'',''].join(','));
   if(state===ST.BURN&&fireTime){
     const el=(Date.now()-fireTime)/1000-0.5;
-    if(el>BDUR+2.5)transitionTo(ST.COMPLETE);
+    if(el>BDUR+2.5) transitionTo(ST.COMPLETE);
   }
 },50);
 
@@ -294,47 +466,107 @@ setInterval(()=>{
 function exportCSV(){
   const blob=new Blob(['seq,timestamp_ms,pressure,thrust,temp,rssi,snr\n'+csvRows.join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;a.click();URL.revokeObjectURL(a.href);
-  notif(`Exported ${csvRows.length.toLocaleString()} rows`);
+  showNotif(`Exported ${csvRows.length.toLocaleString()} rows`);
 }
-function notif(msg){const n=document.getElementById('notif');n.textContent=msg;n.classList.add('show');setTimeout(()=>n.classList.remove('show'),3000)}
 
-// ── Mode ──────────────────────────────────────────────────────────────────────
-function toggleMode(){
-  simMode=!simMode;
-  const badge=document.getElementById('sim-badge'),mb=document.getElementById('mode-btn');
-  const cdot=document.getElementById('cdot'),clbl=document.getElementById('clbl');
-  if(simMode){
-    badge.textContent='● SIM MODE';badge.style.color='var(--blu)';badge.style.borderColor='var(--blu)';
-    mb.textContent='SWITCH TO LIVE';cdot.style.color='var(--blu)';clbl.textContent='SIMULATED';clbl.style.color='var(--dim)';
-    document.getElementById('iport').textContent='SIMULATED';
-  } else {
-    badge.textContent='● LIVE';badge.style.color='var(--grn)';badge.style.borderColor='var(--grn)';
-    mb.textContent='SWITCH TO SIM';cdot.style.color='var(--grn)';clbl.textContent='LIVE';clbl.style.color='var(--grn)';
-    document.getElementById('iport').textContent='(microcontroller)';
-    notif('Live mode — connect microcontroller via serial');
+// ── Serial Monitor ────────────────────────────────────────────────────────────
+let monPaused=false, monExpanded=true, monLines=[], monUserScrolled=false;
+const MON_MAX=500, KEEP_S=120;
+
+function monLog(kind,text){
+  if(monPaused) return;
+  const now=Date.now()/1000;
+  const cutoff=now-KEEP_S;
+  monLines=monLines.filter(l=>l.t>=cutoff);
+  const ts=new Date().toTimeString().slice(0,12);
+  monLines.push({kind,text,ts,t:now});
+  if(monLines.length>MON_MAX) monLines.shift();
+
+  const inner=document.getElementById('mon-inner');
+  const cls={rx:'mrx',tx:'mtx',err:'merr',ok:'mok',inf:'minf'}[kind]||'mrx';
+  const prefix={rx:'RX',tx:'TX',err:'ERR',ok:'OK ',inf:'INF'}[kind]||'RX ';
+  const div=document.createElement('div');
+  div.className='mline';
+  div.innerHTML=`<span class="mts">${ts}</span> <span class="${cls}">[${prefix}] ${esc(text)}</span>`;
+  inner.appendChild(div);
+  document.getElementById('mon-line-count').textContent=`${monLines.length} lines`;
+  if(!monUserScrolled){
+    const body=document.getElementById('mon-body');
+    setTimeout(()=>{body.scrollTop=body.scrollHeight},10);
   }
+}
+
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+document.getElementById('mon-body').addEventListener('scroll',function(){
+  this.monUserScrolled=(this.scrollTop<this.scrollHeight-this.clientHeight-10);
+});
+
+function toggleMon(){
+  monExpanded=!monExpanded;
+  const body=document.getElementById('mon-body');
+  const btn=document.getElementById('mon-toggle');
+  if(monExpanded){body.classList.remove('collapsed');btn.textContent='v  SERIAL MONITOR';}
+  else{body.classList.add('collapsed');btn.textContent='>  SERIAL MONITOR';}
+}
+function pauseMon(){
+  monPaused=!monPaused;
+  document.getElementById('pause-btn').style.color=monPaused?'var(--amb)':'var(--dim)';
+}
+function clearMon(){
+  monLines=[];
+  document.getElementById('mon-inner').innerHTML='';
+  document.getElementById('mon-line-count').textContent='0 lines';
+}
+function copyMon(){
+  navigator.clipboard.writeText(monLines.map(l=>`${l.ts} [${l.kind.toUpperCase()}] ${l.text}`).join('\n'));
+  showNotif('Copied to clipboard');
 }
 
 // ── State machine ─────────────────────────────────────────────────────────────
 function transitionTo(s){state=s;applyState()}
 function onArm(){if(state===ST.ARMED){doSafe();return}if(state!==ST.SAFE)return;document.getElementById('ov').classList.add('show')}
 function cancelArm(){document.getElementById('ov').classList.remove('show')}
-function confirmArm(){document.getElementById('ov').classList.remove('show');transitionTo(ST.ARMED)}
-function doSafe(){if(state===ST.SAFE)return;fireTime=null;burnStart=null;transitionTo(ST.SAFE)}
-function doReset(){burnStart=null;fireTime=null;Object.values(bufs).forEach(b=>b.length=0);csvRows=[];transitionTo(ST.SAFE)}
+function confirmArm(){
+  document.getElementById('ov').classList.remove('show');
+  transitionTo(ST.ARMED);
+  sendCmd('ARM');
+  monLog('inf','State: SAFE -> ARMED');
+}
+function doSafe(){
+  if(state===ST.SAFE)return;
+  fireTime=null;burnStart=null;
+  sendCmd('SAFE');
+  monLog('inf','State -> SAFE / DISARMED');
+  transitionTo(ST.SAFE);
+}
+function doReset(){
+  burnStart=null;fireTime=null;
+  Object.values(bufs).forEach(b=>b.length=0);
+  csvRows=[];
+  sendCmd('RESET');
+  monLog('inf','Session reset');
+  transitionTo(ST.SAFE);
+}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')doSafe()});
 
-// ── Hold button ───────────────────────────────────────────────────────────────
+// ── Hold to launch ────────────────────────────────────────────────────────────
 const HMSEC=1500;let hs=null,hraf=null;
 const lb=document.getElementById('lbtn'),hf=document.getElementById('hf'),lt=document.getElementById('ltxt');
 function htick(){
   if(!hs)return;
   const p=Math.min(1,(Date.now()-hs)/HMSEC);
   hf.style.width=(p*100)+'%';lt.textContent=p<0.05?'LAUNCH  (hold 1.5s)':`HOLD  ${Math.round(p*100)}%`;
-  if(p>=1){cancelH();fire()}else hraf=requestAnimationFrame(htick);
+  if(p>=1){cancelH();fire();}else hraf=requestAnimationFrame(htick);
 }
 function cancelH(){hs=null;if(hraf)cancelAnimationFrame(hraf);hf.style.width='0%';lt.textContent='LAUNCH  (hold 1.5s)'}
-function fire(){if(state!==ST.ARMED)return;fireTime=Date.now();burnStart=Date.now();transitionTo(ST.BURN)}
+function fire(){
+  if(state!==ST.ARMED)return;
+  fireTime=Date.now();burnStart=Date.now();
+  sendCmd('FIRE');
+  monLog('inf','State: ARMED -> BURN');
+  transitionTo(ST.BURN);
+}
 lb.addEventListener('mousedown',e=>{if(state===ST.ARMED&&e.button===0){hs=Date.now();hraf=requestAnimationFrame(htick)}});
 ['mouseup','mouseleave'].forEach(ev=>lb.addEventListener(ev,cancelH));
 
@@ -346,23 +578,24 @@ function applyState(){
   sh.className=sb.className='';ab.className='';ab.disabled=false;lb.className='';
   rb.style.display='none';bn.className='';bn.textContent='';bn.style.cssText='';
   if(state===ST.SAFE){
-    sr.textContent='●  SAFE / DISARMED';sr.style.color='var(--dim)';
+    sr.textContent='[ SAFE ]  DISARMED';sr.style.color='var(--dim)';
   } else if(state===ST.ARMED){
     sh.className=sb.className='on';ab.className='armed';lb.className='on';
-    sr.textContent='⬡  ARMED — LAUNCH ENABLED';sr.style.color='var(--amb)';
-    bn.className='show';bn.textContent='⚠  SYSTEM ARMED — LAUNCH ENABLED  ⚠';
+    sr.textContent='[ ARMED ]  LAUNCH ENABLED';sr.style.color='var(--amb)';
+    bn.className='show';bn.textContent='SYSTEM ARMED — LAUNCH ENABLED';
     bn.style.cssText='background:rgba(232,160,64,.08);border-bottom:1px solid var(--amb);color:var(--amb);';
   } else if(state===ST.BURN){
     sh.className=sb.className='on';ab.disabled=true;
-    sr.textContent='🔥  BURN IN PROGRESS';sr.style.color='var(--blu)';
-    bn.className='show';bn.textContent='🔥  MOTOR BURN IN PROGRESS  🔥';
+    sr.textContent='[ BURN ]  IN PROGRESS';sr.style.color='var(--blu)';
+    bn.className='show';bn.textContent='MOTOR BURN IN PROGRESS';
     bn.style.cssText='background:rgba(79,195,247,.08);border-bottom:1px solid var(--blu);color:var(--blu);';
   } else if(state===ST.COMPLETE){
     ab.disabled=true;rb.style.display='block';
-    sr.textContent='✓  BURN COMPLETE — SAFE';sr.style.color='var(--grn)';
-    bn.className='show';bn.textContent='✓  BURN COMPLETE — SAFE  ✓';
+    sr.textContent='[ COMPLETE ]  BURN SAFE';sr.style.color='var(--grn)';
+    bn.className='show';bn.textContent='BURN COMPLETE — SYSTEM SAFE';
     bn.style.cssText='background:rgba(102,187,106,.08);border-bottom:1px solid var(--grn);color:var(--grn);';
-    notif(`Burn complete! ${csvRows.length.toLocaleString()} rows logged.`);
+    showNotif(`Burn complete — ${csvRows.length.toLocaleString()} rows logged`);
+    monLog('ok',`Burn complete — ${csvRows.length.toLocaleString()} rows logged`);
   }
 }
 
@@ -454,21 +687,27 @@ function updateBP(){
 let rssi=-78;
 function updateSidebar(){
   const age=(Date.now()-lastPkt)/1000;
-  const st=age<1.5?'NOMINAL':age<4?'WARNING':'LOST';
-  const sc=st==='NOMINAL'?'var(--grn)':st==='WARNING'?'var(--wrn)':'var(--red)';
+  const status=age<1.5?'NOMINAL':age<4?'WARNING':'LOST';
+  const sc=status==='NOMINAL'?'var(--grn)':status==='WARNING'?'var(--wrn)':'var(--red)';
   rssi+=(Math.random()-.5)*2;rssi=Math.max(-95,Math.min(-60,rssi));
-  document.getElementById('istatus').textContent=st;document.getElementById('istatus').style.color=sc;
-  document.getElementById('cdot').style.color=sc;
-  if(!simMode)document.getElementById('clbl').style.color=sc;
+  document.getElementById('istatus').textContent=status;
+  document.getElementById('istatus').style.color=sc;
+  document.getElementById('cdot').style.color=serialConnected?sc:'var(--blu)';
   document.getElementById('ipkts').textContent=pkts.toLocaleString();
   document.getElementById('iage').textContent=age.toFixed(2)+' s';
   document.getElementById('ifile').textContent=fname;
   document.getElementById('irows').textContent=csvRows.length.toLocaleString();
   document.getElementById('irows').style.color=csvRows.length>0?'var(--grn)':'var(--dim)';
-  document.getElementById('csv-st').textContent=csvRows.length>0?`● ${csvRows.length.toLocaleString()} rows`:'';
+  document.getElementById('csv-st').textContent=csvRows.length>0?`${csvRows.length.toLocaleString()} rows`:'';
 }
 
-// ── Render ────────────────────────────────────────────────────────────────────
+// ── Notif ─────────────────────────────────────────────────────────────────────
+function showNotif(msg){
+  const n=document.getElementById('notif');n.textContent=msg;
+  n.classList.add('show');setTimeout(()=>n.classList.remove('show'),3000);
+}
+
+// ── Render loop ───────────────────────────────────────────────────────────────
 const tp=bufs.pressure,tt=bufs.thrust;
 function renderLoop(){
   pcfg.forEach(drawPlot);
@@ -480,7 +719,17 @@ function renderLoop(){
   updateBP();updateSidebar();
   requestAnimationFrame(renderLoop);
 }
-applyState();renderLoop();
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+if(!webSerialAvailable){
+  monLog('inf','Web Serial not available in this browser');
+  monLog('inf','Use Chrome or Edge to connect a real serial device');
+} else {
+  monLog('inf','Web Serial available — click SWITCH TO LIVE to connect');
+}
+monLog('inf','GSE started — simulation mode active');
+applyState();
+renderLoop();
 </script>
 </body>
 </html>

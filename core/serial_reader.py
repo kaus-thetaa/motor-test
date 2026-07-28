@@ -24,6 +24,7 @@ class SerialReader:
         self._fields     = field_names
         self._use_chk    = use_checksum
         self._q: queue.Queue[Packet] = queue.Queue(maxsize=2000)
+        self._raw_q: queue.Queue[str] = queue.Queue(maxsize=500)   # raw lines for monitor
         self._running    = False
         self._port_name  = "—"
         self._connected  = False
@@ -48,6 +49,16 @@ class SerialReader:
         try:
             for _ in range(max_packets):
                 out.append(self._q.get_nowait())
+        except queue.Empty:
+            pass
+        return out
+
+    def get_raw_lines(self, max_lines: int = 100) -> List[str]:
+        """Drain raw received lines for the serial monitor."""
+        out = []
+        try:
+            for _ in range(max_lines):
+                out.append(self._raw_q.get_nowait())
         except queue.Empty:
             pass
         return out
@@ -80,7 +91,17 @@ class SerialReader:
                         buf += raw.decode("ascii", errors="ignore")
                         while "\n" in buf:
                             line, buf = buf.split("\n", 1)
-                            pkt = self._parse(line.strip())
+                            stripped = line.strip()
+                            if not stripped:
+                                continue
+                            # Push every line to raw monitor queue
+                            try:
+                                self._raw_q.put_nowait(stripped)
+                            except queue.Full:
+                                try: self._raw_q.get_nowait()
+                                except queue.Empty: pass
+                                self._raw_q.put_nowait(stripped)
+                            pkt = self._parse(stripped)
                             if pkt:
                                 self._rx += 1
                                 try:
@@ -171,6 +192,10 @@ class SimulatedReader:
     def send_command(self, cmd: str):
         """No-op in simulation — commands are handled internally by notify_fire/reset."""
         pass
+
+    def get_raw_lines(self, max_lines: int = 100) -> List[str]:
+        """No raw lines in simulation mode."""
+        return []
 
     def reset(self):
         self._fire_time = None

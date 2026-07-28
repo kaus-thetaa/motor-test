@@ -1,9 +1,13 @@
 from __future__ import annotations
-import math, random
+import math, random, time
+from collections import deque
+from datetime import datetime
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
 from PyQt6.QtGui import (QPainter, QPen, QColor, QFont, QFontMetrics,
                           QLinearGradient, QRadialGradient, QPainterPath)
-from PyQt6.QtWidgets import QWidget, QSizePolicy
+from PyQt6.QtWidgets import (QWidget, QSizePolicy, QVBoxLayout, QHBoxLayout,
+                              QLabel, QPushButton, QScrollArea, QFrame,
+                              QApplication)
 
 C = {
     "surface": "#141418", "border": "#2A2A32",
@@ -168,3 +172,219 @@ class FlameWidget(QWidget):
         fg.setColorAt(0.7,  QColor(220, 60,  10,  int(160 * self._intensity)))
         fg.setColorAt(1.0,  QColor(100, 20,  0,   0))
         p.setBrush(fg); p.drawPath(path)
+
+
+# ── Serial Monitor ────────────────────────────────────────────────────────────
+
+class SerialMonitor(QWidget):
+    """
+    Collapsible serial monitor panel.
+    Call log_rx(line)  for data received from ESP32.
+    Call log_tx(cmd)   for commands sent to ESP32.
+    Call log_err(msg)  for internal errors.
+    Call log_info(msg) for app-level events (state changes, session start, etc).
+    Keeps last 2 minutes of lines. Auto-scrolls unless user has scrolled up.
+    """
+
+    KEEP_S    = 120          # 2 minutes
+    MAX_LINES = 2000         # hard cap
+    COLLAPSED_H = 32
+    EXPANDED_H  = 220
+
+    # (type, color, prefix)
+    _STYLE = {
+        "rx":   ("#4FC3F7", "RX"),    # blue  — data from ESP32
+        "tx":   ("#E8A040", "TX"),    # amber — commands sent
+        "err":  ("#EF5350", "ERR"),   # red   — errors
+        "info": ("#6B6B80", "INF"),   # dim   — app events
+        "ok":   ("#66BB6A", "OK"),    # green — STATUS:* from ESP32
+    }
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._lines: deque = deque(maxlen=self.MAX_LINES)
+        self._paused  = False
+        self._expanded = True
+        self._setup_ui()
+
+    def _setup_ui(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # ── Title bar ──
+        bar = QFrame()
+        bar.setFixedHeight(32)
+        bar.setStyleSheet("background:#0D0D0F; border-top:1px solid #2A2A32;")
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 0, 8, 0)
+        bl.setSpacing(8)
+
+        self._toggle_btn = QPushButton("v  SERIAL MONITOR")
+        self._toggle_btn.setStyleSheet(
+            "QPushButton{background:transparent;color:#6B6B80;"
+            "border:none;font-size:11px;font-weight:700;letter-spacing:1.5px;"
+            "text-align:left;padding:0;}"
+            "QPushButton:hover{color:#E8E8F0;}"
+        )
+        self._toggle_btn.clicked.connect(self._toggle)
+        bl.addWidget(self._toggle_btn)
+        bl.addStretch()
+
+        self._line_count_lbl = QLabel("0 lines")
+        self._line_count_lbl.setStyleSheet("color:#6B6B80;font-size:10px;")
+        bl.addWidget(self._line_count_lbl)
+
+        bl.addSpacing(8)
+
+        pause_btn = QPushButton("PAUSE")
+        pause_btn.setCheckable(True)
+        pause_btn.setFixedSize(56, 20)
+        pause_btn.setStyleSheet(
+            "QPushButton{background:#1C1C22;color:#6B6B80;border:1px solid #2A2A32;"
+            "border-radius:3px;font-size:10px;font-weight:600;}"
+            "QPushButton:checked{background:#2A1A00;color:#E8A040;border-color:#7A4F10;}"
+            "QPushButton:hover{border-color:#E8A040;}"
+        )
+        pause_btn.toggled.connect(lambda v: setattr(self, "_paused", v))
+        bl.addWidget(pause_btn)
+
+        clear_btn = QPushButton("CLEAR")
+        clear_btn.setFixedSize(52, 20)
+        clear_btn.setStyleSheet(
+            "QPushButton{background:#1C1C22;color:#6B6B80;border:1px solid #2A2A32;"
+            "border-radius:3px;font-size:10px;font-weight:600;}"
+            "QPushButton:hover{color:#EF5350;border-color:#EF5350;}"
+        )
+        clear_btn.clicked.connect(self._clear)
+        bl.addWidget(clear_btn)
+
+        copy_btn = QPushButton("COPY")
+        copy_btn.setFixedSize(50, 20)
+        copy_btn.setStyleSheet(
+            "QPushButton{background:#1C1C22;color:#6B6B80;border:1px solid #2A2A32;"
+            "border-radius:3px;font-size:10px;font-weight:600;}"
+            "QPushButton:hover{color:#66BB6A;border-color:#66BB6A;}"
+        )
+        copy_btn.clicked.connect(self._copy)
+        bl.addWidget(copy_btn)
+
+        root.addWidget(bar)
+
+        # ── Log area ──
+        self._log_area = QScrollArea()
+        self._log_area.setWidgetResizable(True)
+        self._log_area.setStyleSheet(
+            "QScrollArea{background:#0A0A0C;border:none;}"
+            "QScrollBar:vertical{background:#141418;width:8px;border:none;}"
+            "QScrollBar::handle:vertical{background:#2A2A32;border-radius:4px;}"
+            "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}"
+        )
+
+        self._log_container = QWidget()
+        self._log_container.setStyleSheet("background:#0A0A0C;")
+        self._log_layout = QVBoxLayout(self._log_container)
+        self._log_layout.setContentsMargins(8, 4, 8, 4)
+        self._log_layout.setSpacing(1)
+        self._log_layout.addStretch()
+
+        self._log_area.setWidget(self._log_container)
+        root.addWidget(self._log_area)
+
+        self.setFixedHeight(self.EXPANDED_H)
+
+        # Detect if user scrolled up (pause auto-scroll)
+        sb = self._log_area.verticalScrollBar()
+        sb.valueChanged.connect(self._on_scroll)
+        self._user_scrolled = False
+
+    def _on_scroll(self, val):
+        sb = self._log_area.verticalScrollBar()
+        self._user_scrolled = val < sb.maximum() - 10
+
+    def _toggle(self):
+        self._expanded = not self._expanded
+        if self._expanded:
+            self.setFixedHeight(self.EXPANDED_H)
+            self._toggle_btn.setText("v  SERIAL MONITOR")
+        else:
+            self.setFixedHeight(self.COLLAPSED_H)
+            self._toggle_btn.setText(">  SERIAL MONITOR")
+
+    def _clear(self):
+        self._lines.clear()
+        for i in reversed(range(self._log_layout.count())):
+            item = self._log_layout.itemAt(i)
+            if item and item.widget():
+                item.widget().deleteLater()
+        self._log_layout.addStretch()
+        self._line_count_lbl.setText("0 lines")
+
+    def _copy(self):
+        text = "\n".join(f"{l['ts']}  [{l['kind'].upper():3}]  {l['text']}" for l in self._lines)
+        QApplication.clipboard().setText(text)
+
+    def _prune_old(self):
+        cutoff = time.time() - self.KEEP_S
+        while self._lines and self._lines[0]["time"] < cutoff:
+            self._lines.popleft()
+
+    def _add_line(self, kind: str, text: str):
+        if self._paused:
+            return
+        self._prune_old()
+        ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        entry = {"kind": kind, "text": text, "ts": ts, "time": time.time()}
+        self._lines.append(entry)
+
+        color, prefix = self._STYLE.get(kind, ("#E8E8F0", "???"))
+
+        lbl = QLabel(f'<span style="color:#3A3A4A;">{ts}</span>'
+                     f'&nbsp;<span style="color:{color};font-weight:700;">[{prefix}]</span>'
+                     f'&nbsp;<span style="color:{color};">{self._escape(text)}</span>')
+        lbl.setTextFormat(Qt.TextFormat.RichText)
+        lbl.setFont(QFont("Consolas", 10))
+        lbl.setWordWrap(True)
+        lbl.setStyleSheet("background:transparent; padding:1px 0;")
+
+        # Insert before the trailing stretch
+        idx = self._log_layout.count() - 1
+        self._log_layout.insertWidget(idx, lbl)
+
+        self._line_count_lbl.setText(f"{len(self._lines)} lines")
+
+        # Auto-scroll to bottom unless user scrolled up
+        if not self._user_scrolled:
+            QTimer.singleShot(10, self._scroll_bottom)
+
+    def _scroll_bottom(self):
+        sb = self._log_area.verticalScrollBar()
+        sb.setValue(sb.maximum())
+        self._user_scrolled = False
+
+    @staticmethod
+    def _escape(text: str) -> str:
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    # ── Public API ────────────────────────────────────────────────────────────
+
+    def log_rx(self, line: str):
+        """Line received from ESP32."""
+        if line.startswith("STATUS:") or line.startswith("PONG"):
+            self._add_line("ok", line)
+        elif line.startswith("ERR:"):
+            self._add_line("err", line)
+        else:
+            self._add_line("rx", line)
+
+    def log_tx(self, cmd: str):
+        """Command sent to ESP32."""
+        self._add_line("tx", cmd)
+
+    def log_err(self, msg: str):
+        """Internal error."""
+        self._add_line("err", msg)
+
+    def log_info(self, msg: str):
+        """App-level event."""
+        self._add_line("info", msg)

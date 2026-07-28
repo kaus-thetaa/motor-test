@@ -19,7 +19,7 @@ from core import config_loader
 from core.serial_reader import SerialReader, SimulatedReader
 from core.session import Session
 from core.state_machine import StateMachine, State
-from gui.widgets import AnalogGauge, BurnProgress, FlameWidget
+from gui.widgets import AnalogGauge, BurnProgress, FlameWidget, SerialMonitor
 
 # ── Palette ───────────────────────────────────────────────────────────────────
 C = {
@@ -97,6 +97,8 @@ class MainWindow(QMainWindow):
 
         self.reader.start()
         self.session.start()
+        self._serial_mon.log_info("GSE started — simulation mode active")
+        self._serial_mon.log_info(f"Session CSV: {self.session.csv_path.name if self.session.csv_path else 'pending'}")
 
         self._tick = QTimer(self)
         self._tick.timeout.connect(self._on_tick)
@@ -128,6 +130,9 @@ class MainWindow(QMainWindow):
         sp.setSizes([840, 300])
         sp.setCollapsible(0, False); sp.setCollapsible(1, False)
         rl.addWidget(sp, stretch=1)
+
+        self._serial_mon = SerialMonitor()
+        rl.addWidget(self._serial_mon)
 
         rl.addWidget(self._build_ctrl())
 
@@ -359,7 +364,7 @@ class MainWindow(QMainWindow):
         bar.setStyleSheet(f"background:{C['surface']};border-top:1px solid {C['border']};")
         l = QHBoxLayout(bar); l.setContentsMargins(20, 10, 20, 10); l.setSpacing(14)
 
-        self._state_lbl = QLabel("●  SAFE / DISARMED")
+        self._state_lbl = QLabel("[ SAFE ]  DISARMED")
         self._state_lbl.setStyleSheet(
             f"color:{C['dim']};font-size:13px;font-weight:600;letter-spacing:2px;"
         )
@@ -418,7 +423,7 @@ class MainWindow(QMainWindow):
 
         if self._sim_mode:
             self.reader = SimulatedReader(field_names)
-            self._sim_badge.setText("● SIM MODE")
+            self._sim_badge.setText("SIM MODE")
             self._sim_badge.setStyleSheet(
                 f"color:{C['blue']};font-size:11px;font-weight:700;letter-spacing:1.5px;"
                 f"border:1px solid {C['blue']};border-radius:3px;padding:2px 8px;"
@@ -426,6 +431,7 @@ class MainWindow(QMainWindow):
             self._mode_btn.setText("SWITCH TO LIVE")
             self._conn_dot.setStyleSheet(f"color:{C['blue']};font-size:16px;")
             self._conn_lbl.setText("SIMULATED")
+            self._serial_mon.log_info("Switched to SIMULATION mode")
         else:
             port = self._port_combo.currentText()
             try:
@@ -434,16 +440,18 @@ class MainWindow(QMainWindow):
                     port=port, baud=baud,
                     field_names=field_names, use_checksum=use_chk,
                 )
-                self._sim_badge.setText("● LIVE")
+                self._sim_badge.setText("LIVE")
                 self._sim_badge.setStyleSheet(
                     f"color:{C['green']};font-size:11px;font-weight:700;letter-spacing:1.5px;"
                     f"border:1px solid {C['green']};border-radius:3px;padding:2px 8px;"
                 )
                 self._mode_btn.setText("SWITCH TO SIM")
                 self._conn_lbl.setText(port)
+                self._serial_mon.log_info(f"Switched to LIVE mode — port {port} @ {baud} baud")
             except ImportError:
                 self.reader = SimulatedReader(field_names)
                 self._sim_mode = True
+                self._serial_mon.log_err("pyserial not installed — staying in simulation")
                 QMessageBox.warning(self, "pyserial missing",
                     "pyserial not installed.\nRun: pip install pyserial\n\nStaying in simulation.")
 
@@ -471,7 +479,9 @@ class MainWindow(QMainWindow):
         if self._arm_btn.isChecked():
             if _ArmDialog(self).exec() == QDialog.DialogCode.Accepted:
                 self.sm.arm()
-                self.reader.send_command("ARM")   # → ESP32: start armed LED pulse
+                self.reader.send_command("ARM")
+                self._serial_mon.log_tx("ARM")
+                self._serial_mon.log_info("State: SAFE -> ARMED")
             else:
                 self._arm_btn.setChecked(False)
         else:
@@ -480,14 +490,18 @@ class MainWindow(QMainWindow):
     def _do_safe(self):
         if self._burn_timer:
             self._burn_timer.stop()
-        self.reader.send_command("SAFE")          # → ESP32: LED off, stop profile
+        self.reader.send_command("SAFE")
+        self._serial_mon.log_tx("SAFE")
+        self._serial_mon.log_info("State -> SAFE / DISARMED")
         self.sm.safe()
 
     def _do_launch(self):
         if self.sm.state != State.ARMED:
             return
         self.sm.launch()
-        self.reader.send_command("FIRE")          # → ESP32: start burn profile + LED
+        self.reader.send_command("FIRE")
+        self._serial_mon.log_tx("FIRE")
+        self._serial_mon.log_info("State: ARMED -> BURN")
         if isinstance(self.reader, SimulatedReader):
             self.reader.notify_fire()
         burn_s = self.cfg["meta"].get("expected_burn_duration_s", 20.0)
@@ -500,7 +514,9 @@ class MainWindow(QMainWindow):
 
     def _do_reset(self):
         self.sm.reset()
-        self.reader.send_command("RESET")         # → ESP32: clears seq, back to idle
+        self.reader.send_command("RESET")
+        self._serial_mon.log_tx("RESET")
+        self._serial_mon.log_info("Session reset — new CSV started")
         if isinstance(self.reader, SimulatedReader):
             self.reader.reset()
         self.session.close()
@@ -522,13 +538,13 @@ class MainWindow(QMainWindow):
         self._reset_btn.setVisible(s == State.COMPLETE)
 
         cfg = {
-            State.SAFE:     ("●  SAFE / DISARMED",        C["dim"],   "", ""),
-            State.ARMED:    ("⬡  ARMED — LAUNCH ENABLED", C["amber"],
-                             "⚠  SYSTEM ARMED — LAUNCH ENABLED  ⚠", C["amber"]),
-            State.BURN:     ("🔥  BURN IN PROGRESS",       C["blue"],
-                             "🔥  MOTOR BURN IN PROGRESS  🔥",       C["blue"]),
-            State.COMPLETE: ("✓  BURN COMPLETE — SAFE",   C["green"],
-                             "✓  BURN COMPLETE — SAFE",               C["green"]),
+            State.SAFE:     ("[ SAFE ]  DISARMED",          C["dim"],   "", ""),
+            State.ARMED:    ("[ ARMED ]  LAUNCH ENABLED",   C["amber"],
+                             "SYSTEM ARMED — LAUNCH ENABLED", C["amber"]),
+            State.BURN:     ("[ BURN ]  IN PROGRESS",       C["blue"],
+                             "MOTOR BURN IN PROGRESS",        C["blue"]),
+            State.COMPLETE: ("[ COMPLETE ]  BURN SAFE",     C["green"],
+                             "BURN COMPLETE — SYSTEM SAFE",   C["green"]),
         }
         txt, col, banner_txt, banner_col = cfg[s]
         self._state_lbl.setText(txt)
@@ -551,7 +567,11 @@ class MainWindow(QMainWindow):
     # ── Tick ──────────────────────────────────────────────────────────────────
 
     def _on_tick(self):
-        self.session.ingest(self.reader.get_latest(200))
+        pkts = self.reader.get_latest(200)
+        self.session.ingest(pkts)
+        # Drain raw lines into serial monitor
+        for line in self.reader.get_raw_lines(100):
+            self._serial_mon.log_rx(line)
         self._update_plots()
         self._update_gauges()
         self._update_flame()
